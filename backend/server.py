@@ -2,7 +2,7 @@ from fastapi import FastAPI, APIRouter, HTTPException, Depends
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
+import aiomysql
 import os
 import logging
 from pathlib import Path
@@ -16,10 +16,22 @@ import secrets
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+# MySQL connection pool
+mysql_pool = None
+
+async def get_mysql_pool():
+    global mysql_pool
+    if mysql_pool is None:
+        mysql_pool = await aiomysql.create_pool(
+            host=os.environ['DB_HOST'],
+            port=3306,
+            user=os.environ['DB_USER'],
+            password=os.environ['DB_PASSWORD'],
+            db=os.environ['DB_NAME'],
+            charset='utf8mb4',
+            autocommit=True
+        )
+    return mysql_pool
 
 # Create the main app without a prefix
 app = FastAPI()
