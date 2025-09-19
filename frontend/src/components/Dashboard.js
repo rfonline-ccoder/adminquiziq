@@ -74,8 +74,8 @@ const Dashboard = ({ onLogout }) => {
       question.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
       question.question.toLowerCase().includes(searchTerm.toLowerCase());
     
-    const matchesRegion = !regionFilter || question.region === regionFilter;
-    const matchesCategory = !categoryFilter || question.category === categoryFilter;
+    const matchesRegion = !regionFilter || regionFilter === 'all' || question.region === regionFilter;
+    const matchesCategory = !categoryFilter || categoryFilter === 'all' || question.category === categoryFilter;
     
     return matchesSearch && matchesRegion && matchesCategory;
   });
