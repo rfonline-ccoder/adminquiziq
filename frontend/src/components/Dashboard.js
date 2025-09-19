@@ -270,6 +270,14 @@ const Dashboard = ({ onLogout }) => {
                             <p className="text-sm font-medium text-gray-700">Телефон:</p>
                             <p className="text-gray-900">{question.phone}</p>
                           </div>
+                          <div>
+                            <p className="text-sm font-medium text-gray-700">Регион:</p>
+                            <p className="text-gray-900">{question.region}</p>
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-gray-700">Категория:</p>
+                            <p className="text-gray-900">{question.category}</p>
+                          </div>
                         </div>
                       </div>
 
