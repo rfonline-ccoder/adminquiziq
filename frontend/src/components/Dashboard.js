@@ -197,23 +197,23 @@ const Dashboard = ({ onLogout }) => {
                   />
                 </div>
               </div>
-              <Select value={regionFilter} onValueChange={setRegionFilter}>
+              <Select value={regionFilter || undefined} onValueChange={(value) => setRegionFilter(value || '')}>
                 <SelectTrigger className="w-full md:w-48">
                   <SelectValue placeholder="Фильтр по региону" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Все регионы</SelectItem>
+                  <SelectItem value="all">Все регионы</SelectItem>
                   {regions.map(region => (
                     <SelectItem key={region} value={region}>{region}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+              <Select value={categoryFilter || undefined} onValueChange={(value) => setCategoryFilter(value || '')}>
                 <SelectTrigger className="w-full md:w-48">
                   <SelectValue placeholder="Фильтр по категории" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Все категории</SelectItem>
+                  <SelectItem value="all">Все категории</SelectItem>
                   {categories.map(category => (
                     <SelectItem key={category} value={category}>{category}</SelectItem>
                   ))}
