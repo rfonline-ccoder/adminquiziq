@@ -121,8 +121,22 @@ async def admin_login(login_data: AdminLogin):
 @api_router.get("/admin/questions", response_model=List[Question])
 async def get_questions(admin: str = Depends(get_current_admin)):
     try:
-        questions = await db.questions.find().to_list(1000)
-        return [Question(**question) for question in questions]
+        pool = await get_mysql_pool()
+        async with pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cursor:
+                await cursor.execute("SELECT * FROM questions ORDER BY timestamp DESC")
+                results = await cursor.fetchall()
+                questions = []
+                for row in results:
+                    # Convert datetime objects to strings if needed
+                    if isinstance(row['timestamp'], datetime):
+                        row['timestamp'] = row['timestamp']
+                    if isinstance(row['created_at'], datetime):
+                        row['created_at'] = row['created_at']  
+                    if isinstance(row['updated_at'], datetime):
+                        row['updated_at'] = row['updated_at']
+                    questions.append(Question(**row))
+                return questions
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error fetching questions: {str(e)}")
 
@@ -130,15 +144,31 @@ async def get_questions(admin: str = Depends(get_current_admin)):
 @api_router.post("/admin/questions", response_model=Question)
 async def create_question(question_data: QuestionCreate, admin: str = Depends(get_current_admin)):
     try:
+        pool = await get_mysql_pool()
         question_dict = question_data.dict()
         question_dict['id'] = str(uuid.uuid4())
         question_dict['timestamp'] = datetime.utcnow()
         question_dict['created_at'] = datetime.utcnow()
         question_dict['updated_at'] = datetime.utcnow()
         
-        question_obj = Question(**question_dict)
-        await db.questions.insert_one(question_obj.dict())
-        return question_obj
+        async with pool.acquire() as conn:
+            async with conn.cursor() as cursor:
+                sql = """INSERT INTO questions 
+                        (id, first_name, last_name, email, phone, region, category, 
+                         question, answer_a, answer_b, answer_c, answer_d, correct_answer, 
+                         timestamp, created_at, updated_at) 
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"""
+                
+                await cursor.execute(sql, (
+                    question_dict['id'], question_dict['first_name'], question_dict['last_name'],
+                    question_dict['email'], question_dict['phone'], question_dict['region'],
+                    question_dict['category'], question_dict['question'], question_dict['answer_a'],
+                    question_dict['answer_b'], question_dict['answer_c'], question_dict['answer_d'],
+                    question_dict['correct_answer'], question_dict['timestamp'], 
+                    question_dict['created_at'], question_dict['updated_at']
+                ))
+                
+        return Question(**question_dict)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error creating question: {str(e)}")
 
@@ -146,9 +176,12 @@ async def create_question(question_data: QuestionCreate, admin: str = Depends(ge
 @api_router.delete("/admin/questions/{question_id}")
 async def delete_question(question_id: str, admin: str = Depends(get_current_admin)):
     try:
-        result = await db.questions.delete_one({"id": question_id})
-        if result.deleted_count == 0:
-            raise HTTPException(status_code=404, detail="Question not found")
+        pool = await get_mysql_pool()
+        async with pool.acquire() as conn:
+            async with conn.cursor() as cursor:
+                await cursor.execute("DELETE FROM questions WHERE id = %s", (question_id,))
+                if cursor.rowcount == 0:
+                    raise HTTPException(status_code=404, detail="Question not found")
         return {"message": "Question deleted successfully"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error deleting question: {str(e)}")
@@ -157,27 +190,37 @@ async def delete_question(question_id: str, admin: str = Depends(get_current_adm
 @api_router.get("/admin/stats")
 async def get_admin_stats(admin: str = Depends(get_current_admin)):
     try:
-        total_questions = await db.questions.count_documents({})
-        
-        # Count by region
-        regions_pipeline = [
-            {"$group": {"_id": "$region", "count": {"$sum": 1}}},
-            {"$sort": {"count": -1}}
-        ]
-        regions = await db.questions.aggregate(regions_pipeline).to_list(None)
-        
-        # Count by category
-        categories_pipeline = [
-            {"$group": {"_id": "$category", "count": {"$sum": 1}}},
-            {"$sort": {"count": -1}}
-        ]
-        categories = await db.questions.aggregate(categories_pipeline).to_list(None)
-        
-        return {
-            "total_questions": total_questions,
-            "regions": regions,
-            "categories": categories
-        }
+        pool = await get_mysql_pool()
+        async with pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cursor:
+                # Total questions
+                await cursor.execute("SELECT COUNT(*) as total FROM questions")
+                total_result = await cursor.fetchone()
+                total_questions = total_result['total']
+                
+                # Count by region
+                await cursor.execute("""
+                    SELECT region as _id, COUNT(*) as count 
+                    FROM questions 
+                    GROUP BY region 
+                    ORDER BY count DESC
+                """)
+                regions = await cursor.fetchall()
+                
+                # Count by category
+                await cursor.execute("""
+                    SELECT category as _id, COUNT(*) as count 
+                    FROM questions 
+                    GROUP BY category 
+                    ORDER BY count DESC
+                """)
+                categories = await cursor.fetchall()
+                
+                return {
+                    "total_questions": total_questions,
+                    "regions": regions,
+                    "categories": categories
+                }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error fetching stats: {str(e)}")
 
